@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Wrapper (FastAPI)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["wrapper.main:app", "--reload", "--port", "8080"],
+      "envFile": "${workspaceFolder}/wrapper/.env",
+      "justMyCode": true
+    },
+    {
+      "name": "LiteLLM Proxy",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "litellm",
+      "args": ["--config", "litellm/config.yaml", "--port", "4000"],
+      "envFile": "${workspaceFolder}/litellm/.env"
+    }
+  ]
+}
