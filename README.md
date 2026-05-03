@@ -16,9 +16,9 @@ Client → POST /llm/query → FastAPI Wrapper (:8080) → LiteLLM Proxy (:4000)
 
 ### 1. Prerequisites
 
-- Python 3.11
-- Docker Desktop
-- An Anthropic API key
+- Python 3.11+
+- Docker Desktop (must be running before Step 4)
+- An Anthropic API key from [console.anthropic.com](https://console.anthropic.com)
 
 ### 2. Clone and set up the environment
 
@@ -30,6 +30,15 @@ python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 
 pip install -r requirements.txt
+```
+
+> If you get a dependency conflict, run:
+> `pip install --upgrade pip && pip install -r requirements.txt`
+
+Then install and generate the Prisma client (needed by LiteLLM for Postgres):
+```bash
+pip install prisma
+prisma generate --schema .venv/lib/python3.*/site-packages/litellm/proxy/schema.prisma
 ```
 
 ### 3. Configure secrets
@@ -51,54 +60,77 @@ cp wrapper/.env.example wrapper/.env
 # wrapper/.env contains: LITELLM_BASE_URL=http://localhost:4000
 ```
 
-### 4. Start Postgres
+### 4. Start Docker Desktop
 
+Open Docker Desktop (must be running before Postgres can start):
 ```bash
-# Terminal A
-docker compose up -d
-docker compose ps   # wait for postgres to be healthy
+open -a Docker          # Mac
+# Windows: launch Docker Desktop from Start Menu
 ```
 
-### 5. Start LiteLLM Proxy
+Wait until the Docker whale icon in your menu bar stops animating (~20 seconds).
+
+### 5. Start Postgres
 
 ```bash
-# Terminal B
+# Terminal A — keep this running
+docker compose up -d
+docker compose ps       # wait until STATUS shows "healthy"
+```
+
+If status shows `starting`, wait 15 seconds and run `docker compose ps` again.
+
+### 6. Start LiteLLM Proxy
+
+```bash
+# Terminal B — keep this running
+cd ~/agent-builder/llm-gateway
+source .venv/bin/activate
 export $(cat litellm/.env | xargs)
 litellm --config litellm/config.yaml --port 4000
-
-# Verify:
-curl http://localhost:4000/health/liveliness
-# open http://localhost:4000/ui
 ```
 
-### 6. Issue a virtual key
+Wait for: `Uvicorn running on http://0.0.0.0:4000`
+
+Verify in a new sub-shell:
+```bash
+curl http://localhost:4000/health/liveliness
+# -> {"status":"healthy"}
+```
+
+Open Admin UI in browser: `http://localhost:4000/ui` (login: `sk-master-local-dev`)
+
+### 7. Issue a virtual key
 
 ```bash
-export LITELLM_MASTER_KEY=sk-master-local-dev
-
-curl -X POST http://localhost:4000/key/generate \
-  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+# Run this once — save the key it returns
+curl -s -X POST http://localhost:4000/key/generate \
+  -H "Authorization: Bearer sk-master-local-dev" \
   -H "Content-Type: application/json" \
   -d '{
     "models": ["claude-sonnet-router", "claude-haiku-router"],
     "max_budget": 5.0,
     "rpm_limit": 60,
     "metadata": {"team": "ai-platform-demo"}
-  }'
+  }' | python3 -m json.tool
 
-# Copy the returned "key" value:
+# Copy the "key" field from the output, then:
 export DEMO_KEY="sk-XXXXXXXXXXXX"
 ```
 
-### 7. Start the FastAPI wrapper
+### 8. Start the FastAPI wrapper
 
 ```bash
-# Terminal C (from project root, with .venv active)
+# Terminal C — keep this running
+cd ~/agent-builder/llm-gateway
+source .venv/bin/activate
 export LITELLM_BASE_URL=http://localhost:4000
 uvicorn wrapper.main:app --reload --port 8080
-
-# Swagger UI: http://localhost:8080/docs
 ```
+
+Wait for: `Application startup complete`
+
+Swagger UI available at: `http://localhost:8080/docs`
 
 ### 8. Run the demo
 
