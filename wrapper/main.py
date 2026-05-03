@@ -18,17 +18,25 @@ app = FastAPI(
 
 
 def _build_payload(req: QueryRequest, client_id: str, service_name: str, trace_id: str, environment: str) -> dict:
-    metadata = {
+    # Attribution fields — nested under spend_logs_metadata so LiteLLM
+    # persists them into LiteLLM_SpendLogs.metadata->spend_logs_metadata
+    attribution = {
         "client_id": client_id,
         "service_name": service_name,
         "trace_id": trace_id,
         "environment": environment,
         **{k: v for k, v in req.metadata.items() if k not in ("client_id", "service_name", "trace_id", "environment")},
     }
+    metadata = {
+        "spend_logs_metadata": attribution,  # stored in SpendLogs by LiteLLM
+        **attribution,                        # also at top-level for trace_id routing
+        "tags": [service_name, environment], # filterable in LiteLLM UI tag search
+    }
     payload: dict = {
         "model": req.model,
         "messages": [m.model_dump() for m in req.messages],
         "stream": req.stream,
+        "user": client_id,       # → "End User" filter in LiteLLM UI
         "metadata": metadata,
     }
     if req.temperature is not None:
